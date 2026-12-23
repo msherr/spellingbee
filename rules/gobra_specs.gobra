@@ -1,0 +1,97 @@
+package rules
+
+// has: c is one of the first n bytes of s.
+ghost
+requires 0 <= n && n <= len(s)
+decreases n
+pure func hasN(s string, c byte, n int) bool {
+	return n > 0 && (lastIs(s, n, c) || hasN(s, c, n-1))
+}
+
+ghost
+decreases
+pure func has(s string, c byte) bool {
+	return hasN(s, c, len(s))
+}
+
+ghost
+requires 0 <= n && n <= len(s)
+decreases n
+pure func coversN(letters string, s string, n int) bool {
+	return n == 0 || (hasLast(letters, s, n) && coversN(letters, s, n-1))
+}
+
+ghost
+decreases
+pure func covers(letters string, s string) bool {
+	return coversN(letters, s, len(s))
+}
+
+ghost
+requires 0 < n && n <= len(s)
+decreases
+pure func last(s string, n int) byte {
+	return s[n-1]
+}
+
+ghost
+requires 0 <= m && m <= n && n <= len(s)
+requires hasN(s, c, m)
+ensures hasN(s, c, n)
+decreases n
+func hasMono(s string, c byte, m int, n int) {
+	if m < n {
+		hasMono(s, c, m, n-1)
+	}
+}
+
+ghost
+requires 0 <= m && m <= n && n <= len(s)
+requires !coversN(letters, s, m)
+ensures !coversN(letters, s, n)
+decreases n
+func coversMono(letters string, s string, m int, n int) {
+	if m < n {
+		coversMono(letters, s, m, n-1)
+	}
+}
+
+ghost
+requires 0 < n && n <= len(s)
+decreases
+pure func lastIs(s string, n int, c byte) bool {
+	return s[n-1] == c
+}
+
+ghost
+requires 0 < n && n <= len(s)
+decreases
+pure func hasLast(letters string, s string, n int) bool {
+	return has(letters, s[n-1])
+}
+
+// The first n bytes of s are all letters a-z.
+ghost
+requires 0 <= n && n <= len(s)
+decreases n
+pure func lowerN(s string, n int) bool {
+	return n == 0 || (lastLower(s, n) && lowerN(s, n-1))
+}
+
+ghost
+requires 0 < n && n <= len(s)
+decreases
+pure func lastLower(s string, n int) bool {
+	return 97 <= s[n-1] && s[n-1] <= 122
+}
+
+ghost
+requires 0 <= m && m <= n && n <= len(s)
+requires !lowerN(s, m)
+ensures !lowerN(s, n)
+decreases n
+func lowerMono(s string, m int, n int) {
+	if m < n {
+		lowerMono(s, m, n-1)
+	}
+}

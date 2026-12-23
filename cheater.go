@@ -16,33 +16,51 @@ import (
 
 	"github.com/akamensky/argparse"
 	"github.com/fatih/color"
+
+	"spellingbee/rules"
 )
 
 const DEFAULT_DICTFILE string = "/usr/share/dict/words"
-const MIN_LENGTH int = 4
 
-func isGood(letterMap map[string]bool, centerLetter, candidateWord string) (isValid, usesAllLetters bool) {
-	foundLetters := make(map[string]bool)
-	if len(candidateWord) < MIN_LENGTH {
-		return false, false
-	}
-	foundCenter := false
-	for _, letter := range strings.Split(candidateWord, "") {
-		foundCenter = foundCenter || (letter == centerLetter)
-		if _, ok := letterMap[letter]; !ok { // contains letter not in puzzle
-			return false, false
+// parseWords splits a dictionary into lines and keeps the lower-case words.
+// It accepts both Unix and Windows line endings.
+func parseWords(dictionary string) []string {
+	words := make([]string, 0)
+	for _, candidate := range strings.Split(dictionary, "\n") {
+		candidate = strings.TrimSuffix(candidate, "\r")
+		if candidate == strings.ToLower(candidate) {
+			words = append(words, candidate)
 		}
-		foundLetters[letter] = true
 	}
-	return foundCenter, len(foundLetters) == len(letterMap)
+	return words
 }
 
-func makeMap(letters string) map[string]bool {
-	letterMap := make(map[string]bool)
-	for _, letter := range strings.Split(letters, "") {
-		letterMap[letter] = true
+// solve returns the words that solve the puzzle, with those that use every
+// letter kept separate. The puzzle must satisfy rules.IsPuzzle.
+func solve(puzzle string, words []string) (winners, pangrams []string) {
+	for _, word := range words {
+		if !rules.IsValid(puzzle, word) {
+			continue
+		}
+		if rules.UsesAll(puzzle, word) {
+			pangrams = append(pangrams, word)
+		} else {
+			winners = append(winners, word)
+		}
 	}
-	return letterMap
+	sortWords(winners)
+	sortWords(pangrams)
+	return winners, pangrams
+}
+
+// sortWords sorts by length, then alphabetically.
+func sortWords(words []string) {
+	sort.Slice(words, func(i, j int) bool {
+		if len(words[i]) != len(words[j]) {
+			return len(words[i]) < len(words[j])
+		}
+		return words[i] < words[j]
+	})
 }
 
 func main() {
@@ -70,41 +88,17 @@ func main() {
 	}
 
 	*puzzle = strings.ToLower(*puzzle)
-	centerLetter := strings.Split(*puzzle, "")[0]
-	letterMap := makeMap(*puzzle)
+	if !rules.IsPuzzle(*puzzle) {
+		fmt.Fprintln(os.Stderr, "invalid puzzle: use only the letters a-z, center letter first")
+		os.Exit(2)
+	}
 
 	// read dictionary; consider only lower-case words
 	dat, err := ioutil.ReadFile(*dictfile)
 	if err != nil {
 		panic("cannot open dictionary file")
 	}
-	words := make([]string, 0)
-	word_candidates := strings.Split(string(dat), "\n")
-	for _, candidate := range word_candidates {
-		if candidate == strings.ToLower(candidate) {
-			words = append(words, candidate)
-		}
-	}
-
-	// figure out the list of words, keeping the solutions separate
-	winners := make([]string, 0)
-	solutions := make([]string, 0)
-	for _, word := range words {
-		isValid, usesAllLetters := isGood(letterMap, centerLetter, word)
-		if isValid && !usesAllLetters {
-			winners = append(winners, word)
-		} else if isValid {
-			solutions = append(solutions, word)
-		}
-	}
-
-	// sort by length
-	sort.Slice(winners, func(i, j int) bool {
-		return len(winners[i]) < len(winners[j])
-	})
-	sort.Slice(solutions, func(i, j int) bool {
-		return len(solutions[i]) < len(solutions[j])
-	})
+	winners, solutions := solve(*puzzle, parseWords(string(dat)))
 
 	// print winners
 	for _, winner := range winners {
